@@ -17,12 +17,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Product, getProducts } from '../../services/productService';
 import { logoutUser } from '../../services/authService';
+import ProductDetailsScreen from '../products/ProductDetailsScreen';
+import CartScreen from '../cart/CartScreen';
+import { getCart } from '../../services/cartService';
 
 export default function HomeScreen() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [showCart, setShowCart] = useState(false);
+  const [cartCount, setCartCount] = useState(0);
 
   const loadProducts = useCallback(async () => {
     try {
@@ -43,6 +49,27 @@ export default function HomeScreen() {
     loadProducts();
   }, [loadProducts]);
 
+  const loadCartCount = useCallback(async () => {
+    try {
+      const data = await getCart();
+
+      const count = Array.isArray(data)
+        ? data.reduce(
+            (total, item) => total + Number(item.quantity || 0),
+            0,
+          )
+        : 0;
+
+      setCartCount(count);
+    } catch (error) {
+      console.log('Cart count error:', error);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCartCount();
+  }, [loadCartCount]);
+
   const filteredProducts = products.filter((product) =>
     product.title.toLowerCase().includes(search.toLowerCase()),
   );
@@ -51,7 +78,11 @@ export default function HomeScreen() {
     `Rs. ${Number(price).toLocaleString('en-LK')}`;
 
   const renderProduct = ({ item }: { item: Product }) => (
-    <TouchableOpacity style={styles.productCard} activeOpacity={0.85}>
+    <TouchableOpacity
+      style={styles.productCard}
+      activeOpacity={0.85}
+      onPress={() => setSelectedProduct(item)}
+    >
       <Image
         source={
           item.images?.[0]
@@ -82,31 +113,65 @@ export default function HomeScreen() {
     </TouchableOpacity>
   );
 
+  if (showCart) {
+    return (
+      <CartScreen
+        onBack={() => {
+          setShowCart(false);
+          loadCartCount();
+        }}
+      />
+    );
+  }
+
+  if (selectedProduct) {
+    return (
+      <ProductDetailsScreen
+        product={selectedProduct}
+        onBack={() => {
+          setSelectedProduct(null);
+          loadCartCount();
+        }}
+      />
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.logo}>ULTRA MOBILE</Text>
 
-        <TouchableOpacity
-          onPress={() =>
-            Alert.alert('Logout', 'Are you sure you want to logout?', [
-              { text: 'Cancel', style: 'cancel' },
-              {
-                text: 'Logout',
-                style: 'destructive',
-                onPress: async () => {
-                  try {
-                    await logoutUser();
-                  } catch {
-                    Alert.alert('Error', 'Logout failed.');
-                  }
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <TouchableOpacity
+            style={styles.cartHeaderButton}
+            onPress={() => setShowCart(true)}
+          >
+            <Text style={styles.cartHeaderText}>
+              🛒 Cart ({cartCount})
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() =>
+              Alert.alert('Logout', 'Are you sure you want to logout?', [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Logout',
+                  style: 'destructive',
+                  onPress: async () => {
+                    try {
+                      await logoutUser();
+                    } catch {
+                      Alert.alert('Error', 'Logout failed.');
+                    }
+                  },
                 },
-              },
-            ])
-          }
-        >
-          <Text style={styles.logout}>Logout</Text>
-        </TouchableOpacity>
+              ])
+            }
+          >
+            <Text style={styles.logout}>Logout</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView
@@ -281,5 +346,17 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: '#777777',
     marginTop: 35,
+  },
+  cartHeaderButton: {
+    backgroundColor: '#EAF1FF',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 8,
+    marginRight: 12,
+  },
+  cartHeaderText: {
+    color: '#1769FF',
+    fontWeight: 'bold',
+    fontSize: 13,
   },
 });
